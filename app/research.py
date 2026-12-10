@@ -4,6 +4,7 @@ Wikipedia works without any key. With a free Tavily key the whole web is searche
 """
 import json
 import re
+import ssl
 import urllib.parse
 import urllib.request
 
@@ -12,9 +13,13 @@ from . import config, providers
 UA = {"User-Agent": "ToonDirector/1.0 (desktop app)"}
 
 
+def _ssl_context():
+    return ssl.create_default_context()
+
+
 def _get(url):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=20, context=_ssl_context()) as r:
         return json.load(r)
 
 
@@ -38,7 +43,7 @@ def tavily(query):
     body = json.dumps({"query": query, "search_depth": "basic", "max_results": 6}).encode()
     req = urllib.request.Request("https://api.tavily.com/search", data=body, headers={
         "Content-Type": "application/json", "Authorization": "Bearer " + config.TAVILY_API_KEY, **UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as r:
         data = json.load(r)
     return [{"title": x.get("title", ""), "url": x.get("url", ""), "text": x.get("content", "")} for x in data.get("results", [])]
 

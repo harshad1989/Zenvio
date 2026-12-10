@@ -35,6 +35,9 @@ PROVIDERS = {
                      prefer=["llama", "deepseek"], note="Pay as you go."),
     "openai": dict(name="OpenAI", group="paid", url="https://api.openai.com/v1", key_url="https://platform.openai.com/api-keys",
                    prefer=["mini", "gpt"], note="Pay as you go. Can see images."),
+    "azure": dict(name="Microsoft Azure AI Foundry", group="paid", url="", key_url="https://ai.azure.com",
+                   url_hint="https://<resource>.services.ai.azure.com/openai/v1", needs_url=True, needs_model=True,
+                   note="Enter your Azure endpoint, API key and deployment name."),
     "anthropic": dict(name="Anthropic Claude", group="paid", url="https://api.anthropic.com/v1", key_url="https://console.anthropic.com/settings/keys",
                       prefer=["sonnet", "haiku", "opus"], note="Pay as you go. Can see images."),
     "xai": dict(name="xAI Grok", group="paid", url="https://api.x.ai/v1", key_url="https://console.x.ai",
@@ -43,7 +46,7 @@ PROVIDERS = {
                    nokey=True, note="Runs on this PC. Free and private. Best with a GPU."),
     "lmstudio": dict(name="LM Studio", group="local", url="http://localhost:1234/v1", key_url="https://lmstudio.ai",
                      nokey=True, note="Runs on this PC. Free and private. Best with a GPU."),
-    "custom": dict(name="Custom server", group="local", url="", key_url="", note="Any OpenAI-compatible address."),
+    "custom": dict(name="Custom server", group="local", url="", key_url="", needs_url=True, note="Any OpenAI-compatible address."),
 }
 _PATH = config.DATA_DIR / "ai_providers.json"
 _lock = threading.Lock()
@@ -111,6 +114,8 @@ def ready(st=None):
     for pid in st["order"]:
         p = _info(pid, st)
         if p["on"] and p["url"] and (p["key"] or p.get("nokey")):
+            if p.get("needs_model") and not p["model"]:
+                continue
             out.append(p)
     return out
 
@@ -136,6 +141,8 @@ def list_models(pid):
 def _model(p):
     if p["model"]:
         return p["model"]
+    if p.get("needs_model"):
+        raise ValueError("Enter the deployment name")
     if p["id"] in _models:
         return _models[p["id"]]
     if p.get("model") == "" and PROVIDERS[p["id"]].get("model"):
@@ -150,8 +157,15 @@ def test(pid):
     """A tiny request, so you see straight away that a key works. Returns (model, reply)."""
     p = _info(pid)
     model = _model(p)
-    r = _client(p, 40).chat.completions.create(
-        model=model, messages=[{"role": "user", "content": "Reply with the single word: ready"}], max_tokens=20)
+    kw = dict(model=model, messages=[{"role": "user", "content": "Reply with the single word: ready"}], max_tokens=20)
+    try:
+        r = _client(p, 40).chat.completions.create(**kw)
+    except Exception as e:
+        if p["id"] == "azure" and _status(e) == 400 and "max_tokens" in kw:
+            kw["max_completion_tokens"] = kw.pop("max_tokens")
+            r = _client(p, 40).chat.completions.create(**kw)
+        else:
+            raise
     return model, (r.choices[0].message.content or "").strip()
 
 
@@ -159,10 +173,20 @@ def _status(e):
     return getattr(e, "status_code", None)
 
 
+def _message(e):
+    text = str(e).strip()
+    if not text:
+        return ""
+    text = re.sub(r"\s+", " ", text)
+    return text[:240]
+
+
 def _describe(e):
     code = _status(e)
-    return {401: "the key was refused", 402: "out of credit", 403: "no access", 429: "limit reached"}.get(code) or \
-        ("is not reachable" if code is None else f"error {code}")
+    if code:
+        detail = _message(e)
+        return f"error {code}" + (f": {detail}" if detail else "")
+    return "is not reachable"
 
 
 def _call(p, content, max_tokens, temperature, json_mode, think):
@@ -174,14 +198,25 @@ def _call(p, content, max_tokens, temperature, json_mode, think):
     if p["id"] == "deepseek":
         kw["extra_body"] = {"thinking": {"type": "enabled" if think else "disabled"}}
     client = _client(p, 600 if think else 300)
-    try:
-        resp = client.chat.completions.create(**kw)
-    except Exception as e:
-        if _status(e) == 400 and "response_format" in kw:  # not every model has a JSON mode
-            del kw["response_format"]
+    while True:
+        try:
             resp = client.chat.completions.create(**kw)
-        else:
-            raise
+            break
+        except Exception as e:
+            if _status(e) != 400:
+                raise
+            changed = False
+            if "response_format" in kw:
+                del kw["response_format"]
+                changed = True
+            elif p["id"] == "azure" and "max_tokens" in kw:
+                kw["max_completion_tokens"] = kw.pop("max_tokens")
+                changed = True
+            elif p["id"] == "azure" and "temperature" in kw:
+                del kw["temperature"]
+                changed = True
+            if not changed:
+                raise
     day = (p["id"], time.strftime("%Y-%m-%d"))
     _used[day] = _used.get(day, 0) + 1
     return resp.choices[0]

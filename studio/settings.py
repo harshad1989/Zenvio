@@ -146,8 +146,10 @@ class ProviderPane(QWidget):
         self.on.setChecked(p["on"])
         self.key.setText(p["key"])
         self.key_box.setVisible(not p.get("nokey"))
-        self.url_box.setVisible(pid == "custom" or bool(p.get("nokey")))
+        self.url_box.setVisible(bool(p.get("needs_url") or p.get("nokey")))
+        self.url.setPlaceholderText(p.get("url_hint", "http://localhost:8080/v1"))
         self.url.setText(p["url"])
+        self.model.lineEdit().setPlaceholderText("Deployment name" if p.get("needs_model") else "Chosen automatically")
         self.model.clear()
         self.model.setEditText(p["model"])
         self.get_key.setVisible(bool(p["key_url"]))
@@ -172,7 +174,7 @@ class ProviderPane(QWidget):
         self.result.setText("Testing...")
         self.test_btn.setEnabled(False)
         pid = self.pid
-        self.bg.go(lambda: (providers.test(pid), providers.list_models(pid)), self.tested)
+        self.bg.go(lambda: (providers.test(pid), [] if providers.PROVIDERS[pid].get("needs_model") else providers.list_models(pid)), self.tested)
 
     def tested(self, ok, res):
         self.test_btn.setEnabled(True)
@@ -187,9 +189,11 @@ class ProviderPane(QWidget):
             self.result.setText(f"It works, using {model}.")
         else:
             code = getattr(res, "status_code", None)
+            detail = str(res).strip().replace("\n", " ")[:300]
             self.result.setText({401: "The key was refused. Check it and try again.",
                                  402: "This account is out of credit.",
-                                 429: "The limit is reached for now. Try again later."}.get(
+                                 429: "The limit is reached for now. Try again later.",
+                                 400: f"Azure/provider rejected the request: {detail}"}.get(
                 code, "Could not connect. For a provider on this PC, check that it is running."))
 
 
@@ -230,6 +234,10 @@ class AiProviders(QWidget):
             it = self.list.item(i)
             p = providers._info(it.data(Qt.UserRole))
             usable = p["on"] and (p["key"] or p.get("nokey"))
+            if p.get("needs_url"):
+                usable = usable and bool(p["url"])
+            if p.get("needs_model"):
+                usable = usable and bool(p["model"])
             used = providers.used_today(p["id"])
             it.setText(f"{p['name']}\n{f'On, {used} requests today' if usable else GROUPS[p['group']]}")
             it.setIcon(dot_icon(bool(usable)))

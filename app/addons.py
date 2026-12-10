@@ -142,8 +142,13 @@ def _sh(aid, args, progress, message):
 
 def _voice(aid):
     py, uv = str(VOICE_PY), _uv()
+    if VOICE_PY.exists():
+        check = subprocess.run([py, "-c", "import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 14) else 1)"],
+                               capture_output=True)
+        if check.returncode:
+            shutil.rmtree(VOICE_ENV)
     if not VOICE_PY.exists():
-        _sh(aid, [uv, "venv", "--python", "3.12", str(VOICE_ENV)], 0.03, "Preparing a private Python")
+        _sh(aid, [uv, "venv", "--python", "3.14", str(VOICE_ENV)], 0.03, "Preparing a private Python")
     index = "https://download.pytorch.org/whl/" + ("cu126" if hardware.nvidia() and config.USE_GPU != "off" else "cpu")
     _sh(aid, [uv, "pip", "install", "--python", py, "torch", "torchaudio", "--index-url", index], 0.08,
         "Installing the voice engine (the largest step)")

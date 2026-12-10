@@ -531,15 +531,25 @@ def direct_scenes(script, log):
 
 # ----------------------------------------------------------------- 3. voice
 async def _tts_one(text, voice, out_mp3):
+    import aiohttp
     import edge_tts
-    comm = edge_tts.Communicate(text, voice, boundary="WordBoundary")
+    import truststore
+
+    truststore.inject_into_ssl()
+    connector = aiohttp.TCPConnector()
+    comm = edge_tts.Communicate(text, voice, boundary="WordBoundary", connector=connector)
     words = []
-    with open(out_mp3, "wb") as f:
-        async for ch in comm.stream():
-            if ch["type"] == "audio":
-                f.write(ch["data"])
-            elif ch["type"] == "WordBoundary":
-                words.append({"s": ch["offset"] / 1e7, "e": (ch["offset"] + ch["duration"]) / 1e7, "w": ch["text"]})
+    try:
+        with open(out_mp3, "wb") as f:
+            async for ch in comm.stream():
+                if ch["type"] == "audio":
+                    f.write(ch["data"])
+                elif ch["type"] == "WordBoundary":
+                    words.append({"s": ch["offset"] / 1e7,
+                                  "e": (ch["offset"] + ch["duration"]) / 1e7,
+                                  "w": ch["text"]})
+    finally:
+        await connector.close()
     return words
 
 

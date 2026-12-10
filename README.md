@@ -3,9 +3,9 @@
 <p align="center">
 <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-f4b92e">
 <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-3f7fd1">
-<img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-7b4bc4">
+<img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-7b4bc4">
 <img alt="No graphics card needed" src="https://img.shields.io/badge/GPU-not%20required-43c7b3">
-<img alt="16 AI providers" src="https://img.shields.io/badge/AI%20providers-16-e2694f">
+<img alt="17 AI providers" src="https://img.shields.io/badge/AI%20providers-17-e2694f">
 </p>
 
 <p align="center">
@@ -75,7 +75,7 @@ Download **[ToonDirector-Setup-1.0.0.exe](https://github.com/Maimuzamilhu/toondi
 The installer isn't signed yet, so Windows may show a SmartScreen warning. Click **More info**, then **Run anyway**.
 
 ### From source
-**You need:** Windows 10 or 11, [Python 3.12](https://www.python.org/downloads/), and an API key from any [supported provider](#ai-providers). Several are free.
+**You need:** Windows 10 or 11, [Python 3.14](https://www.python.org/downloads/), and an API key from any [supported provider](#ai-providers). Several are free.
 
 ```
 git clone https://github.com/Maimuzamilhu/toondirector.git
@@ -105,7 +105,7 @@ Add as many as you like in **Settings > AI providers**, and drag them into the o
 
 | Free to start | Paid | On your PC |
 |---|---|---|
-| Groq, Google Gemini, OpenRouter, Cerebras, Mistral, SambaNova, NVIDIA NIM, Cohere | DeepSeek, OpenAI, Anthropic Claude, xAI Grok, Together AI | Ollama, LM Studio, any OpenAI-compatible server |
+| Groq, Google Gemini, OpenRouter, Cerebras, Mistral, SambaNova, NVIDIA NIM, Cohere | DeepSeek, OpenAI, Microsoft Azure AI Foundry, Anthropic Claude, xAI Grok, Together AI | Ollama, LM Studio, any OpenAI-compatible server |
 
 Drawing needs a model that writes good SVG code. For the best results, use a strong model that can also see images.
 
