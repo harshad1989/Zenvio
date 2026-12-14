@@ -45,7 +45,7 @@ VOICES = {
     ("bn", "male"): "bn-IN-BashkarNeural", ("bn", "female"): "bn-IN-TanishaaNeural",
 }
 POSES = ["stand", "sit", "walk", "run", "jump", "crouch", "lie", "wave", "point", "cheer", "think", "open_arms",
-         "hips", "shrug", "salute", "bow", "fist", "read", "write", "kneel"]
+         "hips", "shrug", "salute", "bow", "fist", "read", "write", "kneel", "thumbs_up"]
 ACCESSORIES = ["none", "cap", "beanie", "bun", "long_hair", "ponytail", "hat", "crown", "turban", "helmet", "glasses",
                "scarf", "dress", "robe", "beard"]
 SFX = ["whoosh", "pop", "ding", "click", "thud", "swoosh_up"]
@@ -530,14 +530,14 @@ def direct_scenes(script, log):
 
 
 # ----------------------------------------------------------------- 3. voice
-async def _tts_one(text, voice, out_mp3):
+async def _tts_one(text, voice, out_mp3, rate="+0%", pitch="+0Hz"):
     import aiohttp
     import edge_tts
     import truststore
 
     truststore.inject_into_ssl()
     connector = aiohttp.TCPConnector()
-    comm = edge_tts.Communicate(text, voice, boundary="WordBoundary", connector=connector)
+    comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary", connector=connector)
     words = []
     try:
         with open(out_mp3, "wb") as f:
@@ -597,7 +597,8 @@ def to_my_voice(d, n_scenes, ref, log, cb=None):
 
 def narrate(scenes, voice, d, log, my_voice=None, cb=None):
     """One audio file per scene + word timings. Cached. With my_voice (a recording of the
-    user), the narration is converted into that voice, keeping the same timing."""
+    user), the narration is converted into that voice, keeping the same timing.
+    voice: a voice name, or one (name, rate, pitch) per scene."""
     from . import audio_fx
     from .config import FFMPEG
     vdir = d / "voice"
@@ -608,9 +609,10 @@ def narrate(scenes, voice, d, log, my_voice=None, cb=None):
         wj = vdir / f"scene_{i}.json"
         if not (wav.exists() and wj.exists()):
             mp3 = vdir / f"scene_{i}.mp3"
+            vo = voice[i] if isinstance(voice, list) else (voice, "+0%", "+0Hz")
             for attempt in range(3):
                 try:
-                    words = asyncio.run(_tts_one(sc["narration"], voice, mp3))
+                    words = asyncio.run(_tts_one(sc["narration"], vo[0], mp3, rate=vo[1], pitch=vo[2]))
                     break
                 except Exception as e:
                     if attempt == 2:
@@ -683,13 +685,14 @@ def _spring(store, key, target, ts, dt):
     return st[0]
 
 
-def animate_scene(sc, setting_desc, cast_by_id, dur, words):
+def animate_scene(sc, setting_desc, cast_by_id, dur, words, extra=""):
     from . import animator, design
     chars = "\n".join(f'- id "{c["id"]}" {cast_by_id[c["id"]]["name"]} ({cast_by_id[c["id"]]["kind"]}): '
                       f'starts around x={c["x"]:.2f}, pose {c["pose"]}; action: {c["action"]}' for c in sc["characters"])
     wtxt = " ".join(f'{w["w"]}({w["s"]:.1f})' for w in words)[:3000]
     data = design._json_call([{"type": "text", "text": ACT_PROMPT.format(
-        setting=setting_desc[:300], dur=dur, words=wtxt, chars=chars or "(none)", poses=POSES)}],
+        setting=setting_desc[:300], dur=dur, words=wtxt, chars=chars or "(none)", poses=POSES) + (
+            "\n" + extra if extra else "")}],
         max_tokens=6000, temperature=0.4)
     keys = {}
     for cid, ks in (data.get("keys") or {}).items():
@@ -804,9 +807,10 @@ def title_for_search(material):
 def run(job, d, opts, prog, log):
     import cairo
 
-    from . import animator, audio_fx, design, explainer, media
+    from . import animator, audio_fx, design, explainer, media, stickman
     from .sprites import background_surface
     t_start = time.time()
+    bw = opts.get("look") == "stickman_bw"
     if not providers.configured():
         raise RuntimeError("Add an AI provider in Settings first.")
     lang = opts.get("language", "en")
@@ -862,12 +866,13 @@ def run(job, d, opts, prog, log):
                 _save(d / "sources.json", sources)
         log("The AI is writing the script...")
         try:
-            script = write_script(kind, material, lang, minutes, opts.get("description", ""), log)
+            notes = opts.get("description", "")
+            script = write_script(kind, material, lang, minutes, stickman.script_notes(notes) if bw else notes, log)
         except Exception as e:
             _check_credit(e)
             raise
         polish = True
-    if polish:
+    if polish and not bw:  # the art director would add sets and extra people the B&W cast does not use
         try:
             script = direct_scenes(script, log)
         except Exception as e:
@@ -877,6 +882,8 @@ def run(job, d, opts, prog, log):
             for f in list(ddir.glob("set_*.svg")) + list(ddir.glob("setpreview_*.png")):
                 f.unlink()
         (d / "scene_anim.json").unlink(missing_ok=True)
+    if bw:
+        script = stickman.enforce(script, log)
     _save(spath, script)
     job.update(script_title=script["title"])
     cast_by_id = {c["id"]: c for c in script["cast"]}
@@ -894,7 +901,8 @@ def run(job, d, opts, prog, log):
         for attempt in range(0 if bg else 2):
             try:
                 bg, fg = design.draw_set_text(set_by_id[sid]["description"], W, H, opts.get("description", ""), log,
-                                              review=int(config.REVIEW_PASSES or 0) > 0)
+                                              style=design.INK_STYLE if bw else None,
+                                              review=not bw and int(config.REVIEW_PASSES or 0) > 0)
             except Exception as e:
                 _check_credit(e)
                 log(f"Set {sid} failed ({e})")
@@ -921,14 +929,25 @@ def run(job, d, opts, prog, log):
             bgs[sid] = background_surface(bp.read_text(encoding="utf-8"), W, H)
         if fp.exists():
             fgs[sid] = background_surface(fp.read_text(encoding="utf-8"), W, H)
+        if bw:  # every place in grey ink, so the black figures read first
+            bgs[sid] = (stickman.paperize(bgs[sid], 0.5) if sid in bgs
+                        else stickman.doodle_set(set_by_id[sid]["description"], W, H))
+            if sid in fgs:
+                stickman.paperize(fgs[sid], 0.75)
     for i, c in enumerate(script["cast"]):
-        (ddir / f"character_{i}.png").write_bytes(animator.stick_preview(c["look"]))
+        (ddir / f"character_{i}.png").write_bytes(
+            stickman.preview(c["look"]) if c["look"].get("stickman") else animator.stick_preview(c["look"]))
     log(f"{len(bgs)} sets drawn, {len(script['cast'])} characters (each defined once and reused)")
 
     # 3. voice
     prog.stage("audio")
     my_voice = (d / opts["voice_ref"]) if opts.get("voice_ref") else None
     log("Recording the narration")
+    if bw:
+        narrator_voice = VOICES.get((lang, opts.get("voice", "male")), VOICES[("en", "male")])
+        voice = [stickman.voice_for(sc["speaker"], lang, VOICES) if sc.get("speaker") in
+                 (c["id"] for c in script["cast"]) else (narrator_voice, "+0%", "+0Hz")
+                 for sc in scenes]
     voiced = narrate(scenes, voice, d, log, my_voice=my_voice, cb=prog.cb("audio"))
 
     # timeline: each scene = its narration + a little breathing room
@@ -949,7 +968,7 @@ def run(job, d, opts, prog, log):
     def work(i):
         try:
             res = animate_scene(scenes[i], set_by_id[scenes[i]["setting"]]["description"], cast_by_id,
-                                voiced[i]["dur"] + gap, voiced[i]["words"])
+                                voiced[i]["dur"] + gap, voiced[i]["words"], extra=stickman.ACTING if bw else "")
         except Exception as e:
             _check_credit(e)
             log(f"Scene {i + 1}: animation failed ({e}); characters stand in place.")
@@ -1004,6 +1023,7 @@ def run(job, d, opts, prog, log):
         for w in v["words"]:
             words_abs.append((st + w["s"], st + max(w["e"], w["s"] + 0.08), w["w"], i))
     captions = make_captions(words_abs)
+    mouths = stickman.mouth_track(voiced, scenes, starts, fps, n, energy, log) if bw else None
 
     # 6. edit + render
     prog.stage("render")
@@ -1031,6 +1051,13 @@ def run(job, d, opts, prog, log):
             z, dx = max(z0, 1.08), (0.5 - u) * 0.06 * W
         elif sc["camera"] == "pan_right":
             z, dx = max(z0, 1.08), (u - 0.5) * 0.06 * W
+        keys_i = anim.get(i, {}).get("keys", {})
+        spk = sc["speaker"] if keys_i.get(sc["speaker"]) else None
+        spk_x = animator.sample(keys_i[spk], ts)["x"] if spk else None
+        if bw and spk_x is not None and len(keys_i) <= 2:  # frame the speaker a little closer
+            z += 0.08
+            edge = (z - 1) * W / 2
+            dx = min(max(dx - z * (spk_x * W - W / 2) * 0.35, -edge), edge)
         c.save()
         c.translate(W / 2 + dx, H * 0.62)
         c.scale(z, z)
@@ -1038,6 +1065,8 @@ def run(job, d, opts, prog, log):
         bg = bgs.get(sc["setting"])
         if bg is not None:
             c.set_source_surface(bg, 0, 0)
+        elif bw:
+            c.set_source_rgb(1, 1, 1)
         else:
             c.set_source(sky)
         c.paint()
@@ -1055,12 +1084,15 @@ def run(job, d, opts, prog, log):
             move = min(abs(vel) / 0.3, 1.0)
             facing = kv["facing"]
             arms = kv["pose"] not in ("sit", "crouch", "kneel", "lie", "bow")
+            bob = 0.0
             if move > 0.02 and kv["pose"] not in ("sit", "lie"):
                 if move > 0.4:
                     facing = 1 if vel > 0 else -1
                 amp, stride = (40, 0.8) if abs(vel) > 1.3 else (26, 0.6)
                 phase = 2 * math.pi * kv["x"] * W / (2 * stride * hh)
                 swing, lift = math.sin(phase) * move, math.cos(phase)
+                if bw:  # a bounce on every step
+                    bob = hh * 0.014 * abs(math.cos(phase)) * move
                 kv["leg_l"] = (amp * swing, -facing * 38 * max(lift, 0) * move)
                 kv["leg_r"] = (-amp * swing, -facing * 38 * max(-lift, 0) * move)
                 kv["lean"] -= facing * (2 + 3 * min(abs(vel), 1.5)) * move
@@ -1068,7 +1100,24 @@ def run(job, d, opts, prog, log):
                     kv["arm_l"] = (kv["arm_l"][0] - amp * 0.7 * swing, kv["arm_l"][1] + facing * 18 * move)
                     kv["arm_r"] = (kv["arm_r"][0] + amp * 0.7 * swing, kv["arm_r"][1] + facing * 18 * move)
             is_speaker = sc["speaker"] == cid and talking_now
+            look_x = 0.35 * facing
+            if bw and move <= 0.02:  # listeners turn to the speaker; the speaker addresses someone
+                if cid != spk and spk_x is not None:
+                    facing = 1 if spk_x > kv["x"] else -1
+                    look_x = 0.35 * facing
+                    kv["head"] += facing * 5
+                elif cid == spk:
+                    others = [animator.sample(q, ts)["x"] for k2, q in keys_i.items() if k2 != cid and q]
+                    if others:
+                        near = min(others, key=lambda o: abs(o - kv["x"]))
+                        facing = 1 if near > kv["x"] else -1
+                        look_x = 0.35 * facing
+                    else:
+                        look_x = 0.0
             talk = min(float(energy[min(f, n - 1)]) * 1.3, 1.0) if is_speaker else 0.0
+            mouth = None
+            if mouths is not None and sc["speaker"] == cid and 0 <= ts <= voiced[i]["dur"]:
+                mouth = tuple(float(v) for v in mouths[min(f, n - 1)])
             blink_v = animator.blink(t_abs, seed % 7)
             # life: breathing, a slow sway, nods and hand beats while speaking
             sway = math.sin(t_abs * 1.55 + seed)
@@ -1086,10 +1135,11 @@ def run(job, d, opts, prog, log):
             ground = H * 0.86
             hop = hh * 0.2 * abs(math.sin(t_abs * 3.4)) if kv["pose"] == "jump" else 0.0
             people.append((hh, dict(ch["look"], kind=ch["kind"], name=ch["name"]), dict(
-                x=kv["x"] * W, y=ground - hop, ground=ground, size=hh, facing=facing, lean=lean_,
+                x=kv["x"] * W, y=ground - hop - bob, ground=ground, size=hh, facing=facing, lean=lean_,
                 head=head_, arm_l=lim["arm_l"], arm_r=lim["arm_r"], leg_l=kv["leg_l"], leg_r=kv["leg_r"],
                 blink=blink_v, talk=talk, smile=kv["smile"], brow_down=kv["brow_down"], brow_up=kv["brow_up"],
-                look_x=0.35 * facing, seat=kv["pose"] == "sit", wide=explainer.is_beast(ch["name"]))))
+                look_x=look_x, seat=kv["pose"] == "sit", wide=explainer.is_beast(ch["name"]), mouth=mouth,
+                mood=kv["mood"], eye_smile=kv["eye_smile"], eyes=kv["eyes"], pose=kv["pose"], t=t_abs)))
         # people never stand inside each other
         row = sorted((p[2] for p in people if p[1].get("kind") != "crowd"), key=lambda st_: st_["x"])
         for a_, b_ in zip(row, row[1:]):
@@ -1109,6 +1159,8 @@ def run(job, d, opts, prog, log):
                 explainer.draw_beast(c, dict(st, size=st["size"] * 0.82), look)
             elif kind != "human":
                 explainer.draw_animal(c, kind, dict(st, size=st["size"] * 0.42), look)
+            elif look.get("stickman"):
+                stickman.draw(c, look, st)
             else:
                 explainer.StickCharacter(c, look).draw(st)
         fg = fgs.get(sc["setting"])
@@ -1118,7 +1170,8 @@ def run(job, d, opts, prog, log):
             c.set_source_surface(fg, 0, 0)
             c.paint()
             c.restore()
-        explainer.ambient(c, air.get(sc["setting"], "motes"), t_abs, W, H)
+        if not bw:
+            explainer.ambient(c, air.get(sc["setting"], "motes"), t_abs, W, H)
         c.restore()
         # graphics on top: badges (pop in), title card
         for k, b in enumerate(sc["badges"]):
@@ -1135,7 +1188,7 @@ def run(job, d, opts, prog, log):
                 c.scale(sc_, sc_)
                 wb, hb = surf_b.get_width() * 0.9, 64 * fs
                 c.rectangle(-wb / 2, -hb / 2, wb, hb)
-                c.set_source_rgba(0.95, 0.35, 0.28, 0.95)
+                c.set_source_rgba(*((0.05, 0.05, 0.05) if bw else (0.95, 0.35, 0.28)), 0.95)
                 c.fill()
                 c.restore()
                 paint_text(c, surf_b, bx, by, alpha=p, scale=sc_)
@@ -1173,10 +1226,12 @@ def run(job, d, opts, prog, log):
             if cap and opts.get("captions", True):
                 spans = []
                 for j, (a, b, w) in enumerate(cap["words"]):
-                    spans.append((w + " ", "#ffd84a" if a <= t_abs <= b + 0.05 else "#ffffff"))
+                    hot = "#9a9a9a" if bw else "#ffd84a"
+                    spans.append((w + " ", hot if a <= t_abs <= b + 0.05 else "#ffffff"))
                 cs = text_surface(spans, int(54 * fs))
                 paint_text(ctx, cs, W / 2, H * (0.94 if not shorts else 0.78))
-            explainer.post_process(surf)
+            if not bw:  # glow and vignette would tint the white paper
+                explainer.post_process(surf)
             surf.flush()
             enc.stdin.write(surf.get_data())
             if f % 30 == 0:

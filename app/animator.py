@@ -256,6 +256,7 @@ def sample(keys, t):
     s["pose"] = str(near.get("pose", "stand"))
     s["talking"] = bool(near.get("talking"))
     s["eyes"] = str(near.get("eyes", "open"))
+    s["mood"] = str(near.get("mood", "neutral"))
     ma, mb = MOOD.get(str(a.get("mood")), MOOD["neutral"]), MOOD.get(str(b.get("mood")), MOOD["neutral"])
     s["smile"], s["eye_smile"], s["brow_down"], s["brow_up"] = (lerp(x, y) for x, y in zip(ma, mb))
     return s
@@ -293,6 +294,8 @@ def pose_limbs(pose, f):
         base.update(arm_l=(f * 16, 0), arm_r=(f * 16, 0))
     elif pose == "fist":
         base["arm_" + fwd] = (f * 152, f * 12)
+    elif pose == "thumbs_up":
+        base["arm_" + fwd] = (f * 30, f * 100)
     elif pose in ("read", "write"):
         base.update(arm_l=(f * 38, f * 72), arm_r=(f * 30, f * 88))
     elif pose == "kneel":

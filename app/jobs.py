@@ -193,7 +193,7 @@ def _queue(jid, opts, d):
 
 def new_story(source, topic="", script_text="", youtube_url="", language="en", voice="male", minutes=2.0,
               aspect="16:9", height=1080, description="", music_level=0.5, captions=True, voice_file=None,
-              transcript=""):
+              transcript="", look="explainer"):
     """A brand-new original video from a topic, your script, or a YouTube link (research only)."""
     jid, d = _new_dir()
     voice_ref = None
@@ -205,7 +205,7 @@ def new_story(source, topic="", script_text="", youtube_url="", language="en", v
                         "youtube_url": youtube_url.strip(), "language": language, "voice": voice,
                         "minutes": min(max(float(minutes), 0.5), 60), "aspect": aspect, "height": height,
                         "description": description.strip(), "music_level": music_level, "captions": captions,
-                        "voice_ref": voice_ref, "name": name, "transcript": transcript.strip()}, d)
+                        "voice_ref": voice_ref, "name": name, "transcript": transcript.strip(), "look": look}, d)
 
 
 def new_convert(path="", youtube_url="", description="", height=720, quality="full", subtitles=False, start_at=0, end_at=0,

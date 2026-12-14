@@ -77,6 +77,7 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
 USE_GPU = os.getenv("USE_GPU", "auto").strip()          # auto | off
 NOTIFY_DESKTOP = os.getenv("NOTIFY_DESKTOP", "1").strip()
 ONBOARDED = os.getenv("ONBOARDED", "").strip()
+RHUBARB_PATH = os.getenv("RHUBARB_PATH", "").strip()
 
 FACE_MODEL = MODELS_DIR / "face_landmarker.task"
 POSE_MODEL = MODELS_DIR / "pose_landmarker_lite.task"
@@ -98,7 +99,14 @@ FFPROBE = _tool("ffprobe")
 
 
 def rhubarb_exe():
-    """Path to rhubarb.exe if it was downloaded, else None."""
+    """Path to rhubarb.exe if configured or downloaded, else None."""
+    configured = RHUBARB_PATH.strip()
+    if configured:
+        configured_path = Path(configured)
+        candidates = [configured_path] if configured_path.is_file() else [configured_path / "rhubarb.exe"]
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate
     for p in TOOLS_DIR.rglob("rhubarb.exe"):
         return p
     found = shutil.which("rhubarb")
@@ -107,7 +115,7 @@ def rhubarb_exe():
 
 SETTING_KEYS = ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL", "DEEPSEEK_VISION_MODEL",
                 "REVIEW_PASSES", "WATCH_FPS", "WHISPER_MODEL", "TAVILY_API_KEY", "USE_GPU",
-                "NOTIFY_DESKTOP", "ONBOARDED"]
+                "NOTIFY_DESKTOP", "ONBOARDED", "RHUBARB_PATH"]
 
 
 def save_settings(values):
@@ -118,7 +126,7 @@ def save_settings(values):
     for key in SETTING_KEYS:
         if key not in values:
             continue
-        val = "".join(str(values[key]).split())  # keys/URLs never contain spaces or newlines
+        val = str(values[key]).strip() if key == "RHUBARB_PATH" else "".join(str(values[key]).split())
         g[key] = val
         os.environ[key] = val
         for i, line in enumerate(lines):

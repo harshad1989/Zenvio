@@ -99,8 +99,10 @@ class NewVideo(Page):
         self.height_ = combo([(1080, "1080p"), (720, "720p, faster")])
         self.height_.currentIndexChanged.connect(self.update_estimate)
         self.music = combo(MUSIC, 0.5)
+        self.look = combo([("explainer", "Explainer, colour"), ("stickman_bw", "Stickman family, black & white")])
         for i, (name, w) in enumerate((("Language", self.lang), ("Voice", self.voice), ("Length", self.minutes),
-                                       ("Shape", self.aspect), ("Quality", self.height_), ("Music", self.music))):
+                                       ("Shape", self.aspect), ("Quality", self.height_), ("Music", self.music),
+                                       ("Look", self.look))):
             grid.addLayout(field(name, w), i // 2, i % 2)
         right.addLayout(grid)
         self.captions = QCheckBox("Word-by-word captions")
@@ -167,7 +169,7 @@ class NewVideo(Page):
                              voice=self.voice.currentData(), minutes=self.minutes.currentData(), aspect=self.aspect.currentData(),
                              height=self.height_.currentData(), description=self.direction.toPlainText(),
                              music_level=self.music.currentData(), captions=self.captions.isChecked(), voice_file=self.voice_path,
-                             transcript=self.transcript.toPlainText())
+                             transcript=self.transcript.toPlainText(), look=self.look.currentData())
         self.topic.clear()
         self.script.clear()
         self.yt.clear()

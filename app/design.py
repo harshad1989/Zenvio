@@ -323,6 +323,15 @@ EXPLAINER_STYLE = (
 )
 
 
+INK_STYLE = (
+    "Black-and-white ink line art, like a hand-drawn stick-figure comic: black outlines (stroke #000000, "
+    "stroke-width 3-5) on plain white (#ffffff) fills, with at most two light greys (#e6e6e6, #cfcfcf) for a few "
+    "shadows or floor tones. NO colour, NO gradients, NO filters, NO glow. Simple, clean, uncluttered doodle shapes "
+    "(furniture, windows, doors, trees, buildings as outlines) with a little perspective, and a wide empty floor "
+    "band where the characters stand."
+)
+
+
 def draw_set(frame_bgr, sheet_bgr, w, h, description="", log=print, style=None):
     """Returns (background_svg, foreground_svg) for one scene."""
     extra = f"Extra direction from the user: {description}" if description else ""

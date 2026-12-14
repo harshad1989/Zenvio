@@ -310,11 +310,17 @@ class Settings(Page):
         c2.currentIndexChanged.connect(lambda: config.save_settings({"WATCH_FPS": c2.currentData()}))
         c3 = combo([("tiny", "Fastest"), ("base", "Balanced"), ("small", "More accurate"), ("medium", "Most accurate, slow")], config.WHISPER_MODEL)
         c3.currentIndexChanged.connect(lambda: config.save_settings({"WHISPER_MODEL": c3.currentData()}))
+        rhubarb = QLineEdit(config.RHUBARB_PATH)
+        rhubarb.setPlaceholderText(r"D:\AIAPPS\Rhubarb-Lip-Sync-1.14.0-Windows")
+        rhubarb.setMaximumWidth(460)
+        rhubarb.editingFinished.connect(lambda: config.save_settings({"RHUBARB_PATH": rhubarb.text()}))
         for c in (c1, c2, c3):
             c.setMaximumWidth(340)
         v.addLayout(field("How often the AI checks its drawings", c1, "More reviews use more of your AI quota."))
         v.addLayout(field("How closely the AI watches a video", c2, "Used when turning a video into a cartoon."))
         v.addLayout(field("Speech recognition", c3))
+        v.addLayout(field("Rhubarb lip-sync", rhubarb,
+                          "Folder or rhubarb.exe path, for accurate per-word mouth shapes."))
         return w
 
     def pc_page(self):
